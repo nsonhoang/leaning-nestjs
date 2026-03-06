@@ -1,14 +1,17 @@
+/* eslint-disable @typescript-eslint/no-unsafe-call */
 import { prisma } from 'src/libs/prisma';
 import * as bcrypt from 'bcrypt';
 
 async function main() {
-  const saltOrRounds: number = 20;
+  const saltOrRounds: number = 5;
 
   const user = await prisma.user.create({
     data: {
       email: 'admin@gmail.com',
       name: 'Admin Hoc Tap',
-      password: (await bcrypt.hash('123456', saltOrRounds)) as string,
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+      password: (await bcrypt.hash('12345678', saltOrRounds)) as string,
+      phone: '1234567890',
     },
   });
 
