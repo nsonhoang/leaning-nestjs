@@ -20,6 +20,18 @@ export interface ITokenContext {
   refreshToken?: string;
   crsfToken?: string;
   sessionId?: string;
-  device?: string;
+  deviceId: string;
   authRequest: AuthRequest;
+}
+
+export interface ISessionData {
+  userId: number;
+  deviceId: string;
+  isRevoked: boolean;
+  refreshToken: string;
+  crsfToken: string;
+  createdAt: number;
+  updatedAt: number;
+  wasUsed: boolean;
+  expiresAt: number;
 }
