@@ -1,32 +1,91 @@
-import { Body, Controller, HttpStatus, Post, Req } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Post,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { ValidationPipe } from 'src/pipes/validation.pipe';
 import { AuthRequest } from './auth.request.dto';
-import { ApiResponse, TApiResponse } from 'src/common/bases/api-response';
+import * as apiResponse from 'src/common/bases/api-response';
 import { ILoginResponse } from './auth.interface';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
+
+import { UserWithoutPassword } from '../user/user.interface';
+import { UserService } from '../user/user.service';
+import { common } from 'src/config/constant';
+import { GuardType, JwtAuthGuard } from 'src/common/guards/jwt-auth.guard';
+
+const GUARD = common.admin;
 
 @Controller('/v1/auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly userService: UserService,
+  ) {}
 
   // @UseGuards(AuthGuard('local')) khong can nua
 
   @Post('/login')
+  @HttpCode(HttpStatus.OK)
   async login(
     @Body(new ValidationPipe()) authRequest: AuthRequest,
     @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
     // eslint-disable-next-line @typescript-eslint/no-redundant-type-constituents
-  ): Promise<TApiResponse<ILoginResponse | unknown>> {
-    try {
-      const response = await this.authService.authenticate(
-        authRequest,
-        request,
-      );
+  ): Promise<apiResponse.TApiResponse<ILoginResponse | unknown>> {
+    const dataResponse = await this.authService.authenticate(
+      authRequest,
+      request,
+      GUARD,
+      response,
+    );
 
-      return ApiResponse.ok(response, 'Đăng nhập thành công', HttpStatus.OK);
-    } catch (error) {
-      return ApiResponse.error(error, 'có lỗi xảy ra', HttpStatus.BAD_REQUEST);
-    }
+    return apiResponse.ApiResponse.ok(
+      dataResponse,
+      'Đăng nhập thành công',
+      HttpStatus.OK,
+    );
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @GuardType(GUARD)
+  @Get(`/me`)
+  async me(
+    @Req() request: Request,
+  ): Promise<apiResponse.TApiResponse<UserWithoutPassword>> {
+    const auth = request.user as { userId: number | string };
+    const user = await this.userService.show(auth.userId);
+    // const { password, ...result } = user;
+    const userWithoutPassword = { ...user };
+    delete userWithoutPassword.password;
+
+    return apiResponse.ApiResponse.ok(
+      userWithoutPassword as UserWithoutPassword,
+      'Lấy thông tin người dùng thành công',
+      HttpStatus.OK,
+    );
+  }
+
+  @Post('/refresh')
+  @HttpCode(HttpStatus.OK)
+  async refresh(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+    // eslint-disable-next-line @typescript-eslint/no-redundant-type-constituents
+  ): Promise<apiResponse.TApiResponse<ILoginResponse>> {
+    // console.log('refresh token request body', authRequest);
+    const res = await this.authService.refreshToken(request, GUARD, response);
+    return apiResponse.ApiResponse.ok(
+      res,
+      'Đăng nhập thành công',
+      HttpStatus.OK,
+    );
   }
 }

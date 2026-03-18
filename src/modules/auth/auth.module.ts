@@ -4,10 +4,16 @@ import { AuthService } from './auth.service';
 // import { LocalStrategy } from './local.strategy';
 
 import { JwtModule } from '@nestjs/jwt';
+import { PassportModule } from '@nestjs/passport';
 import { jwtConstants } from './auth.constant';
+import { UserModule } from '../user/user.module';
+import { JwtAuthGuard } from 'src/common/guards/jwt-auth.guard';
+import { JwtStrategy } from './jwt.strategy';
 
 @Module({
   imports: [
+    UserModule,
+    PassportModule,
     JwtModule.register({
       global: true,
       secret: jwtConstants.secret,
@@ -15,6 +21,6 @@ import { jwtConstants } from './auth.constant';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService],
+  providers: [AuthService, JwtAuthGuard, JwtStrategy],
 })
 export class AuthModule {}

@@ -12,6 +12,7 @@ export interface IJwtPayload {
   sub: string;
   exp: number;
   iat: number;
+  guard: string;
 }
 
 export interface ITokenContext {
@@ -22,6 +23,7 @@ export interface ITokenContext {
   sessionId?: string;
   deviceId: string;
   authRequest: AuthRequest;
+  guard: string;
 }
 
 export interface ISessionData {

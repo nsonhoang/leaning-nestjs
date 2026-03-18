@@ -6,9 +6,11 @@ import { CacheModule } from '@nestjs/cache-manager';
 import { PrismaModule } from './modules/prisma/prisma.module';
 import { CacheableMemory, Keyv } from 'cacheable';
 import { createKeyv } from '@keyv/redis';
+import { UserModule } from './modules/user/user.module';
 
 @Module({
   imports: [
+    UserModule,
     AuthModule,
     PrismaModule,
     CacheModule.registerAsync({

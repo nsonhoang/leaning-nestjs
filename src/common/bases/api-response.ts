@@ -4,7 +4,7 @@ import { ApiResponseKey } from 'src/enums/api-response-key.enum';
 interface ApiResponseData<T, E = unknown> {
   [ApiResponseKey.STATUS]: boolean;
   [ApiResponseKey.CODE]: HttpStatus;
-  [ApiResponseKey.MESSAGE]: string;
+  [ApiResponseKey.MESSAGE]?: string;
   [ApiResponseKey.DATA]?: T;
   [ApiResponseKey.TIMESTAMP]: string;
   [ApiResponseKey.ERROR]?: E;
@@ -43,10 +43,10 @@ export class ApiResponse {
     };
   }
   static message(
-    message: string,
-    p0: string,
+    message: string = '',
+    // p0: string ,
     httpStatus: HttpStatus = HttpStatus.INTERNAL_SERVER_ERROR,
-  ): Record<string, unknown> {
+  ): ApiResponseData<string, unknown> {
     return {
       [ApiResponseKey.STATUS]:
         httpStatus === HttpStatus.OK || httpStatus === HttpStatus.CREATED,
