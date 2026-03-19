@@ -22,7 +22,7 @@ import { use } from 'passport';
 import e, { Request, Response } from 'express';
 import { randomBytes } from 'crypto';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
-import type { Cache } from 'cache-manager';
+import { type Cache } from 'cache-manager';
 import { ExceptionHandler } from 'src/utils/exception-handler.ultils';
 import { UserService } from '../user/user.service';
 import { User } from 'generated/prisma/client';
@@ -164,7 +164,7 @@ export class AuthService {
       refreshToken: refreshToken,
       crsfToken: crsfToken,
       createdAt: Date.now(),
-      updatedAt: Date.now(),
+      lastUsed: Date.now(),
       wasUsed: false,
       expiresAt: Date.now() + REFRESH_TOKEN_LIFETIME,
     };
@@ -232,30 +232,7 @@ export class AuthService {
       }
     }
   }
-  // async authenticate(request: AuthRequest): Promise<ILoginResponse> {
-  //   const user = await this.validateUser(request.email, request.password);
-  //   if (!user) {
-  //     throw new UnauthorizedException('Mật khẩu không chính xác');
-  //   }
-  //   const payload = { sub: user.id };
 
-  //   const accessToken = this.jwtService.sign(payload);
-  //   const refreshToken = randomBytes(32).toString('hex');
-  //   const crsfToken = randomBytes(32).toString('hex');
-
-  //   const refreshTokenCacheData: { userId: number; expiresAt: number } = {
-  //     userId: user.id,
-  //     expiresAt: Date.now() + 30 * 24 * 60 * 60 * 1000,
-  //   };
-
-  //   await this.cacheManager.set(
-  //     `refresh_token:${refreshToken}:`,
-  //     refreshTokenCacheData,
-  //     30 * 24 * 60 * 60,
-  //   );
-
-  //   return this.authResponse(accessToken, crsfToken);
-  // }
   authResponse(
     context: ITokenContext,
     response: Response,
@@ -326,6 +303,9 @@ export class AuthService {
 
       return Promise.resolve(context)
         .then((context) => this.checkSession(context))
+        .then((context) => this.checkSessionExpiration(context))
+        .then((context) => this.getUser(context))
+        .then((context) => this.markSessionAsUsed(context))
         .then((context) => this.generateAccessToken(context))
         .then((context) => this.generateRefreshToken(context))
         .then((context) => this.generateCrfsToken(context))
@@ -365,20 +345,233 @@ export class AuthService {
         'Refresh token đã được sử dụng lại, vô hiệu quá phiên',
       );
     }
-    if (session.expiresAt < Date.now()) {
-      throw new UnauthorizedException('Refresh token đã hết hạn');
-    }
-    const user: User = (await this.userService.show(session.userId))!;
-    session.wasUsed = true;
-    // session.lastUsedAt = Date.now();cái này kh bt lòi ra từ khi nào
-    await this.cacheManager.set(
-      `session:${sessionId}:${context.guard}`,
-      session,
-    );
-    context.user = user;
+
     context.deviceId = session.deviceId;
     context.sessionId = sessionId;
 
     return context;
   }
+
+  private async checkSessionExpiration(
+    context: ITokenContext,
+  ): Promise<ITokenContext> {
+    if (!context.session) {
+      throw new UnauthorizedException('Không tìm thấy session trong context');
+    }
+    if (context.session.expiresAt < Date.now()) {
+      throw new UnauthorizedException('Refresh token đã hết hạn');
+    }
+    return Promise.resolve(context);
+  }
+
+  private async getUser(context: ITokenContext): Promise<ITokenContext> {
+    if (!context.session) {
+      throw new UnauthorizedException('Không tìm thấy session trong context');
+    }
+    const user: User = (await this.userService.show(context.session.userId))!;
+    context.user = user;
+    return context;
+  }
+
+  private async markSessionAsUsed(
+    context: ITokenContext,
+  ): Promise<ITokenContext> {
+    if (!context.session) {
+      throw new UnauthorizedException('Không tìm thấy session trong context');
+    }
+    context.session.wasUsed = true;
+    // context.session.lastUsedAt = Date.now();cái này kh bt lòi ra từ khi nào
+    await this.cacheManager.set(
+      `session:${context.sessionId}:${context.guard}`,
+      context.session,
+    );
+
+    return context;
+  }
+
+  async logout(
+    request: Request,
+    guard: string,
+    response: Response,
+  ): Promise<void> {
+    try {
+      const context: ITokenContext = {
+        guard: guard,
+        deviceId: this.generateDeviceId(request),
+        authRequest: {} as AuthRequest,
+        user: null,
+        request: request,
+      };
+      const auth = request.user as { userId: number | string };
+      if (!auth.userId) {
+        throw new UnauthorizedException('Không xác định được người dùng');
+      }
+      context.user = await this.userService.show(auth.userId);
+
+      console.log('context.user', context.user);
+      await Promise.resolve(context)
+        .then((context) => this.findUserSessions(context))
+        .then((context) => this.findDeviceToken(context))
+        .then((context) => this.revokeSession(context))
+        .then((context) => this.removeSessionFromUser(context))
+        .then((context) => this.clearRefreshTokenCookie(context, response))
+        .then((context) => this.addTokenToBlackList(context));
+    } catch (error) {
+      this.logger.error(
+        `có vấn đề xáy ra trong quá trình đăng xuất người dùng: ${error instanceof Error ? error.message : 'không xác định'} stack: ${error instanceof Error ? error.stack : 'không xác định'}`,
+      );
+      response.cookie(REFRESH_TOKEN_COOKIE_NAME, {
+        httpOnly: true,
+        secure: false, // Set to true in production with HTTPS
+        sameSite: 'lax',
+        maxAge: 0,
+        path: '/v1/auth/refresh',
+      });
+      throw new UnauthorizedException(
+        'Đã xảy ra lỗi trong quá trình đăng xuất',
+      );
+    }
+  }
+  private async findUserSessions(
+    context: ITokenContext,
+  ): Promise<ITokenContext> {
+    if (!context.user) {
+      throw new UnauthorizedException(
+        'Không tìm thấy người dùng trong context',
+      );
+    }
+    const userSession: string[] | null =
+      (await this.cacheManager.get(
+        `user:${context.user.id}:sessions:${context.guard}`,
+      )) || [];
+    context.userSession = userSession;
+
+    return context;
+  }
+  private async findDeviceToken(
+    context: ITokenContext,
+  ): Promise<ITokenContext> {
+    if (!context.deviceId || !context.userSession) {
+      throw new UnauthorizedException(
+        'thieeus thoong tin session cua user vaf thong tin thiets bij',
+      );
+    }
+
+    for (const sessionId of context.userSession) {
+      const session: ISessionData | null =
+        (await this.cacheManager.get(
+          `session:${sessionId}:${context.guard}`,
+        )) || null;
+      if (session && session.deviceId === context.deviceId) {
+        context.sessionId = sessionId;
+        context.session = session;
+        break;
+      }
+    }
+    if (!context.sessionId || !context.session) {
+      throw new UnauthorizedException(
+        'Không tìm thấy phiên làm việc phù hợp với thiết bị',
+      );
+    }
+    return context;
+  }
+  private async revokeSession(context: ITokenContext): Promise<ITokenContext> {
+    if (!context.sessionId || !context.session) {
+      return context;
+    }
+    context.session.isRevoked = true;
+    await this.cacheManager.set(
+      `session:${context.sessionId}:${context.guard}`,
+      context.session,
+    );
+    await this.cacheManager.del(
+      `refresh_token:${context.session.refreshToken}:${context.guard}`,
+    );
+    this.logger.log(
+      `Đã thu hồi phiên làm việc: ${context.sessionId} của người dùng ${context.user?.id} trên thiết bị ${context.deviceId}`,
+    );
+    return context;
+  }
+  private async removeSessionFromUser(
+    context: ITokenContext,
+  ): Promise<ITokenContext> {
+    if (!context.user) {
+      throw new UnauthorizedException('Không xác định user hợp lệ');
+    }
+
+    if (!context.sessionId) {
+      return context;
+    }
+    const updateSession =
+      context.userSession?.filter((id) => id !== context.sessionId) || [];
+    await this.cacheManager.set(
+      `user:${context.user.id}:sessions:${context.guard}`,
+      updateSession,
+    );
+    this.logger.log(
+      `Đã cập nhật danh sách của phiên người dùng ${context.user.id} trên thiết bị ${context.deviceId}`,
+    );
+    return context;
+  }
+  private async clearRefreshTokenCookie(
+    context: ITokenContext,
+    response: Response,
+  ): Promise<ITokenContext> {
+    response.cookie(REFRESH_TOKEN_COOKIE_NAME, '', {
+      httpOnly: true,
+      secure: false, // Set to true in production with HTTPS
+      sameSite: 'lax',
+      maxAge: 0,
+      path: '/v1/auth/refresh',
+    });
+    return Promise.resolve(context);
+  }
+  private async addTokenToBlackList(
+    context: ITokenContext,
+  ): Promise<ITokenContext> {
+    const authHeader = context.request?.headers?.authorization;
+
+    if (!authHeader) {
+      return context;
+    }
+
+    const token = authHeader.substring(7);
+
+    try {
+      const payload = this.jwtService.verify<IJwtPayload>(token);
+      if (!payload || !payload.exp) {
+        this.logger.error('Không thể decode token hoặc token không có exp');
+        return context;
+      }
+
+      const now = Math.floor(Date.now() / 1000);
+      console.log('exp:', payload.exp);
+      console.log('now:', now);
+      const ttl = payload.exp - now;
+      console.log('ttl:', ttl);
+
+      if (ttl > 0) {
+        const result = await this.cacheManager.set(
+          `blacklist:token:${token}`,
+          true,
+          ttl * 1000,
+        );
+        if (result) {
+          console.log(`result: ${result}`);
+          this.logger.log(
+            `Đã thêm token vào blacklist ${token} với TTL: ${ttl} giây`,
+          );
+          const check: any = await this.cacheManager.get(
+            `blacklist:token:${token}`,
+          );
+          this.logger.log(`CHECK MEMORY: ${check}`);
+        }
+      }
+    } catch (error) {
+      this.logger.error('Lỗi khi thêm token vào blacklist', error);
+    }
+    return context;
+  }
+  // Thêm hàm tiện ích để test / debug xem blacklist trong Redis
+  // Chỉ dùng để kiểm tra (gọi thủ công từ controller hoặc tạm thời)
 }

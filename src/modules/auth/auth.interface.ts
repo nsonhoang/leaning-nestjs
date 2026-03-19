@@ -1,3 +1,4 @@
+import { Request } from 'express';
 import { UserWithoutPassword } from '../user/user.interface';
 import { AuthRequest } from './auth.request.dto';
 
@@ -24,6 +25,9 @@ export interface ITokenContext {
   deviceId: string;
   authRequest: AuthRequest;
   guard: string;
+  session?: ISessionData | null;
+  userSession?: string[];
+  request?: Request;
 }
 
 export interface ISessionData {
@@ -33,7 +37,8 @@ export interface ISessionData {
   refreshToken: string;
   crsfToken: string;
   createdAt: number;
-  updatedAt: number;
+
   wasUsed: boolean;
   expiresAt: number;
+  lastUsed: number;
 }

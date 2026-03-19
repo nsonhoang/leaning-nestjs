@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unused-vars */
 import {
   ExecutionContext,
   Injectable,
@@ -48,7 +49,7 @@ export class JwtAuthGuard extends AuthGuard('jwt') {
     if (!user) {
       throw new UnauthorizedException('Token không hợp lệ hoặc đã hết hạn');
     }
-    console.log(info, context, status);
+
     return user as TUser;
   }
 }

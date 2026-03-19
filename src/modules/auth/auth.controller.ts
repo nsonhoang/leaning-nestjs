@@ -88,4 +88,19 @@ export class AuthController {
       HttpStatus.OK,
     );
   }
+  @Post('/logout')
+  @HttpCode(HttpStatus.OK)
+  @GuardType(GUARD)
+  @UseGuards(JwtAuthGuard)
+  async logout(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<apiResponse.TApiResponse<unknown>> {
+    await this.authService.logout(request, GUARD, response);
+    return apiResponse.ApiResponse.ok(
+      null,
+      'Đăng xuất thành công',
+      HttpStatus.OK,
+    );
+  }
 }
