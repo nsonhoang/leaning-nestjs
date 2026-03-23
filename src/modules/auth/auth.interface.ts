@@ -1,6 +1,7 @@
 import { Request } from 'express';
 import { UserWithoutPassword } from '../user/user.interface';
 import { AuthRequest } from './auth.request.dto';
+import { User } from 'generated/prisma/client';
 
 export interface ILoginResponse {
   accessToken: string;
@@ -41,4 +42,11 @@ export interface ISessionData {
   wasUsed: boolean;
   expiresAt: number;
   lastUsed: number;
+}
+export interface IForgotPasswordRequest {
+  email: string;
+  user?: User;
+  resetToken?: string;
+  hashedToken?: string;
+  expiresAt?: Date;
 }

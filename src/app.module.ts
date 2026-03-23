@@ -7,12 +7,16 @@ import { PrismaModule } from './modules/prisma/prisma.module';
 import { CacheableMemory, Keyv } from 'cacheable';
 import { createKeyv } from '@keyv/redis';
 import { UserModule } from './modules/user/user.module';
+import { MailModule } from './modules/mail/mail.module';
+import { ConfigModule } from '@nestjs/config';
 
 @Module({
   imports: [
+    MailModule,
     UserModule,
     AuthModule,
     PrismaModule,
+    ConfigModule.forRoot({ isGlobal: true }),
     CacheModule.registerAsync({
       isGlobal: true,
       useFactory: () => {

@@ -1,10 +1,12 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 /* eslint-disable @typescript-eslint/no-unsafe-call */
 import {
+  BadRequestException,
   Inject,
   Injectable,
   InternalServerErrorException,
   Logger,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { AuthRequest } from './auth.request.dto';
@@ -12,6 +14,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import * as bcrypt from 'bcrypt';
 import { UserWithoutPassword } from '../user/user.interface';
 import {
+  IForgotPasswordRequest,
   IJwtPayload,
   ILoginResponse,
   ISessionData,
@@ -26,6 +29,8 @@ import { type Cache } from 'cache-manager';
 import { ExceptionHandler } from 'src/utils/exception-handler.ultils';
 import { UserService } from '../user/user.service';
 import { User } from 'generated/prisma/client';
+import { ForgotPasswordRequest } from './forgot-password.request.dto';
+import { MailService } from '../mail/mail.service';
 
 const ACCESS_TOKEN_LIFETIME = 15 * 60 * 1000; // 15 minutes
 const REFRESH_TOKEN_LIFETIME = 30 * 24 * 60 * 60 * 1000; // 30 days
@@ -40,6 +45,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly userService: UserService,
+    private readonly mailService: MailService,
 
     @Inject(CACHE_MANAGER) private cacheManager: Cache,
   ) {}
@@ -572,6 +578,118 @@ export class AuthService {
     }
     return context;
   }
-  // Thêm hàm tiện ích để test / debug xem blacklist trong Redis
-  // Chỉ dùng để kiểm tra (gọi thủ công từ controller hoặc tạm thời)
+  async forgotPassword(
+    forgotPasswordRequest: ForgotPasswordRequest,
+    request: Request,
+    response: Response,
+  ): Promise<{ message: string }> {
+    try {
+      // const { email } = request;
+      // const user = await this.userService.findByEmail(email);
+      // Gửi email đặt lại mật khẩu
+      // console.log('user', user);
+      // if (!user) {
+      //   throw new NotFoundException('Người dùng không tồn tại');
+      // }
+
+      const context = {
+        email: forgotPasswordRequest.email,
+      };
+
+      return await Promise.resolve(context)
+        .then((context) => this.checkEmailExists(context))
+        .then((context) => this.generateResetToken(context))
+        .then((context) => this.saveResetToken(context))
+        .then((context) => this.sendResetEmail(context))
+        .then((context) => this.getResponse(context));
+    } catch (error) {
+      this.logger.error('Lỗi khi gửi email đặt lại mật khẩu', error);
+      throw new InternalServerErrorException(
+        'Lỗi khi gửi email đặt lại mật khẩu',
+      );
+    }
+  }
+  private async checkEmailExists(
+    context: IForgotPasswordRequest,
+  ): Promise<IForgotPasswordRequest> {
+    const user = await this.userService.findByEmail(context.email);
+
+    if (!user) {
+      throw new NotFoundException('Người dùng không tồn tại');
+    }
+
+    context.user = user;
+    return context;
+  }
+  private async generateResetToken(
+    context: IForgotPasswordRequest,
+  ): Promise<IForgotPasswordRequest> {
+    if (!context.user) {
+      throw new UnauthorizedException('Người dùng không hợp lệ');
+    }
+    const resetToken = randomBytes(32).toString('hex');
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access
+    const hashedToken: string = await bcrypt.hash(resetToken, 10);
+    const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // Token hết hạn sau 1 giờ
+
+    context.resetToken = resetToken;
+    context.hashedToken = hashedToken;
+    context.expiresAt = expiresAt;
+
+    return Promise.resolve(context);
+  }
+
+  private async saveResetToken(
+    context: IForgotPasswordRequest,
+  ): Promise<IForgotPasswordRequest> {
+    try {
+      if (!context.user || !context.hashedToken || !context.resetToken)
+        return context;
+      await this.userService.save(
+        {
+          passwordResetToken: context.hashedToken,
+          passwordResetExpiresAt: context.expiresAt,
+        },
+        context.user.id,
+      );
+
+      this.logger.log(
+        `Đã lưu token đặt lại mật khẩu cho người dùng ${context.user.id}`,
+      );
+      return context;
+    } catch (error) {
+      this.logger.error(
+        `Lỗi khi lưu token đặt lại mật khẩu: ${error instanceof Error ? error.message : 'không xác định'}`,
+      );
+      throw new InternalServerErrorException(
+        'Lỗi khi lưu token đặt lại mật khẩu',
+      );
+    }
+  }
+  private async sendResetEmail(
+    context: IForgotPasswordRequest,
+  ): Promise<IForgotPasswordRequest> {
+    try {
+      if (!context.resetToken) {
+        throw new BadRequestException('Tọa mã rết mật khẩu không thành coong');
+      }
+      await this.mailService.sendForgotResetEmail(
+        context.email,
+        context.resetToken,
+      );
+      return context;
+    } catch (error) {
+      this.logger.error(
+        `Lỗi khi gửi email đặt lại mật khẩu: ${error instanceof Error ? error.message : 'không xác định'}`,
+      );
+      throw new InternalServerErrorException(
+        'Lỗi khi gửi email đặt lại mật khẩu',
+      );
+    }
+  }
+  private getResponse(context: IForgotPasswordRequest): { message: string } {
+    if (context.hashedToken) delete context.hashedToken;
+    if (context.resetToken) delete context.resetToken;
+    return { message: `Đã gửi email đặt lại mật khẩu ${context.email}` };
+  }
 }

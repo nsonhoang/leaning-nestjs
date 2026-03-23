@@ -20,6 +20,7 @@ import { UserWithoutPassword } from '../user/user.interface';
 import { UserService } from '../user/user.service';
 import { common } from 'src/config/constant';
 import { GuardType, JwtAuthGuard } from 'src/common/guards/jwt-auth.guard';
+import { ForgotPasswordRequest } from './forgot-password.request.dto';
 
 const GUARD = common.admin;
 
@@ -100,6 +101,25 @@ export class AuthController {
     return apiResponse.ApiResponse.ok(
       null,
       'Đăng xuất thành công',
+      HttpStatus.OK,
+    );
+  }
+
+  @Post('/forgot-password')
+  @HttpCode(HttpStatus.OK)
+  async forgotPassword(
+    @Body(new ValidationPipe()) forgotPasswordRequest: ForgotPasswordRequest,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<apiResponse.TApiResponse<unknown>> {
+    const res = await this.authService.forgotPassword(
+      forgotPasswordRequest,
+      request,
+      response,
+    );
+    return apiResponse.ApiResponse.ok(
+      res,
+      'Email đặt lại mật khẩu đã được gửi đến hệ thống',
       HttpStatus.OK,
     );
   }

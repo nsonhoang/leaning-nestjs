@@ -3,15 +3,19 @@ import { UserRepository } from './user.repository';
 import { JwtService } from '@nestjs/jwt';
 import { BaseService } from 'src/common/bases/base.service';
 import { User } from 'generated/prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
-export class UserService extends BaseService<UserRepository, User, number> {
+export class UserService extends BaseService<UserRepository, User> {
   constructor(
     private readonly userRepository: UserRepository,
     private readonly jwtService: JwtService,
+    prismaService: PrismaService, // Inject PrismaService
   ) {
-    super(userRepository);
+    super(userRepository, prismaService); // Truyền cả 2 tham số cho super()
   }
-  //   async getMe();
-  async;
+
+  async findByEmail(email: string): Promise<User | null> {
+    return this.userRepository.findByField('email', email);
+  }
 }
