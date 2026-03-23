@@ -11,4 +11,14 @@ export class UserRepository extends BaseRepository<
   constructor(protected readonly prisma: PrismaService) {
     super(prisma.user); // truyền đúng delegate vào BaseRepository
   }
+
+  async isValidResetToken(token: string): Promise<User | null> {
+    const model = await this.model.findFirstOrThrow({
+      where: {
+        passwordResetToken: token,
+        passwordResetExpiresAt: { gt: new Date() },
+      },
+    });
+    return model;
+  }
 }

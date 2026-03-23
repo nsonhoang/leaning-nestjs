@@ -1,6 +1,6 @@
 import { Request } from 'express';
 import { UserWithoutPassword } from '../user/user.interface';
-import { AuthRequest } from './auth.request.dto';
+import { AuthRequest } from './dto/auth.request.dto';
 import { User } from 'generated/prisma/client';
 
 export interface ILoginResponse {

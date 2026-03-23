@@ -18,4 +18,7 @@ export class UserService extends BaseService<UserRepository, User> {
   async findByEmail(email: string): Promise<User | null> {
     return this.userRepository.findByField('email', email);
   }
+  async findResetToken(token: string): Promise<User | null> {
+    return this.userRepository.isValidResetToken(token);
+  }
 }

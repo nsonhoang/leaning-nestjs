@@ -9,7 +9,7 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { AuthRequest } from './auth.request.dto';
+import { AuthRequest } from './dto/auth.request.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import * as bcrypt from 'bcrypt';
 import { UserWithoutPassword } from '../user/user.interface';
@@ -29,8 +29,9 @@ import { type Cache } from 'cache-manager';
 import { ExceptionHandler } from 'src/utils/exception-handler.ultils';
 import { UserService } from '../user/user.service';
 import { User } from 'generated/prisma/client';
-import { ForgotPasswordRequest } from './forgot-password.request.dto';
+import { ForgotPasswordRequest } from './dto/forgot-password.request.dto';
 import { MailService } from '../mail/mail.service';
+import * as crypto from 'crypto';
 
 const ACCESS_TOKEN_LIFETIME = 15 * 60 * 1000; // 15 minutes
 const REFRESH_TOKEN_LIFETIME = 30 * 24 * 60 * 60 * 1000; // 30 days
@@ -629,7 +630,10 @@ export class AuthService {
     }
     const resetToken = randomBytes(32).toString('hex');
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access
-    const hashedToken: string = await bcrypt.hash(resetToken, 10);
+    const hashedToken: string = crypto
+      .createHash('sha256')
+      .update(resetToken)
+      .digest(`hex`);
     const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // Token hết hạn sau 1 giờ
 
     context.resetToken = resetToken;
@@ -677,6 +681,7 @@ export class AuthService {
         context.email,
         context.resetToken,
       );
+      this.logger.log(`Đã gửi email đặt lại mật khẩu đến ${context.email}`);
       return context;
     } catch (error) {
       this.logger.error(
@@ -691,5 +696,39 @@ export class AuthService {
     if (context.hashedToken) delete context.hashedToken;
     if (context.resetToken) delete context.resetToken;
     return { message: `Đã gửi email đặt lại mật khẩu ${context.email}` };
+  }
+  async verifyResetToken(token: string): Promise<{ message: string }> {
+    const hashedToken = crypto.createHash('sha256').update(token).digest('hex');
+    const user = await this.userService.findResetToken(hashedToken);
+    console.log('User found:', user);
+
+    if (!user) {
+      throw new BadRequestException('Token không hợp lệ hoặc đã hết hạn');
+    }
+
+    return Promise.resolve({ message: 'Verify Reset token thành công' });
+  }
+  async resetPassword(
+    token: string,
+    password: string,
+  ): Promise<{ message: string }> {
+    const hashedToken = crypto.createHash('sha256').update(token).digest('hex');
+    const user = await this.userService.findResetToken(hashedToken);
+    if (!user) {
+      throw new BadRequestException('Token không hợp lệ hoặc đã hết hạn');
+    }
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment
+    const hashedPassword: string = await bcrypt.hash(password, 10);
+    const payload = {
+      password: hashedPassword,
+      passwordResetToken: null,
+      passwordResetExpiresAt: null,
+    };
+
+    await this.userService.save(payload, user.id);
+
+    return Promise.resolve({
+      message: 'Reset password thành công thử đăng nhập lại',
+    });
   }
 }

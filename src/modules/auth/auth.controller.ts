@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Param,
   Post,
   Req,
   Res,
@@ -11,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { ValidationPipe } from 'src/pipes/validation.pipe';
-import { AuthRequest } from './auth.request.dto';
+import { AuthRequest } from './dto/auth.request.dto';
 import * as apiResponse from 'src/common/bases/api-response';
 import { ILoginResponse } from './auth.interface';
 import type { Request, Response } from 'express';
@@ -20,7 +21,8 @@ import { UserWithoutPassword } from '../user/user.interface';
 import { UserService } from '../user/user.service';
 import { common } from 'src/config/constant';
 import { GuardType, JwtAuthGuard } from 'src/common/guards/jwt-auth.guard';
-import { ForgotPasswordRequest } from './forgot-password.request.dto';
+import { ForgotPasswordRequest } from './dto/forgot-password.request.dto';
+import { ResetPasswordRequest } from './dto/reset-password.request.dto';
 
 const GUARD = common.admin;
 
@@ -118,8 +120,35 @@ export class AuthController {
       response,
     );
     return apiResponse.ApiResponse.ok(
-      res,
+      res.message,
       'Email đặt lại mật khẩu đã được gửi đến hệ thống',
+      HttpStatus.OK,
+    );
+  }
+  @Get('/verify-reset-token/:token')
+  @HttpCode(HttpStatus.OK)
+  async verifyResetToken(
+    @Param('token') token: string,
+  ): Promise<apiResponse.TApiResponse<string>> {
+    const res = await this.authService.verifyResetToken(token);
+    return apiResponse.ApiResponse.ok(
+      res.message,
+      'Xác thực token đặt lại mật khẩu thành công',
+      HttpStatus.OK,
+    );
+  }
+  @Post('/reset-password')
+  @HttpCode(HttpStatus.OK)
+  async resetPassword(
+    @Body(new ValidationPipe()) resetPasswordRequest: ResetPasswordRequest,
+  ): Promise<apiResponse.TApiResponse<unknown>> {
+    const res = await this.authService.resetPassword(
+      resetPasswordRequest.token,
+      resetPasswordRequest.newPassword,
+    );
+    return apiResponse.ApiResponse.ok(
+      res.message,
+      'Đặt lại mật khẩu thành công',
       HttpStatus.OK,
     );
   }
