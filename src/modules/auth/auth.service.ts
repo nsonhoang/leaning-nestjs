@@ -32,11 +32,15 @@ import { User } from 'generated/prisma/client';
 import { ForgotPasswordRequest } from './dto/forgot-password.request.dto';
 import { MailService } from '../mail/mail.service';
 import * as crypto from 'crypto';
+import { QueueService } from '../queue/queue.service';
 
 const ACCESS_TOKEN_LIFETIME = 15 * 60 * 1000; // 15 minutes
 const REFRESH_TOKEN_LIFETIME = 30 * 24 * 60 * 60 * 1000; // 30 days
 const MAX_SESSION_PER_USER = 5;
 const REFRESH_TOKEN_COOKIE_NAME = 'nestJs_Refresh_Token';
+const PASSWORD_RESET_MAX_ATTEMPTS = 3;
+const PASSWORD_RESET_WINDOW = 60 * 60 * 1000;
+const PASSWORD_RESET_LOCKOUT = 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class AuthService {
@@ -47,6 +51,7 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly userService: UserService,
     private readonly mailService: MailService,
+    private readonly queueService: QueueService,
 
     @Inject(CACHE_MANAGER) private cacheManager: Cache,
   ) {}
@@ -143,7 +148,11 @@ export class AuthService {
       throw new Error('Khong co thong tin nguoi dung trong Context');
     }
     const payload = { sub: context.user?.id, guard: context.guard };
-    context.accessToken = await this.jwtService.signAsync(payload);
+
+    const expiresInSeconds = Math.floor(ACCESS_TOKEN_LIFETIME / 1000);
+    context.accessToken = await this.jwtService.signAsync(payload, {
+      expiresIn: `${expiresInSeconds}s`,
+    });
     return context;
   }
   private async generateRefreshToken(
@@ -258,7 +267,7 @@ export class AuthService {
       httpOnly: true,
       secure: false, // Set to true in production with HTTPS
       sameSite: 'lax',
-      maxAge: REFRESH_TOKEN_LIFETIME * 1000,
+      maxAge: REFRESH_TOKEN_LIFETIME * 1000, // Convert to milliseconds
       path: '/v1/auth/refresh',
     });
     return Promise.resolve({
@@ -585,19 +594,12 @@ export class AuthService {
     response: Response,
   ): Promise<{ message: string }> {
     try {
-      // const { email } = request;
-      // const user = await this.userService.findByEmail(email);
-      // Gửi email đặt lại mật khẩu
-      // console.log('user', user);
-      // if (!user) {
-      //   throw new NotFoundException('Người dùng không tồn tại');
-      // }
-
       const context = {
         email: forgotPasswordRequest.email,
       };
 
       return await Promise.resolve(context)
+        .then((context) => this.checkPasswordResetRateLimit(context))
         .then((context) => this.checkEmailExists(context))
         .then((context) => this.generateResetToken(context))
         .then((context) => this.saveResetToken(context))
@@ -610,6 +612,48 @@ export class AuthService {
       );
     }
   }
+
+  private async checkPasswordResetRateLimit(
+    context: IForgotPasswordRequest,
+  ): Promise<IForgotPasswordRequest> {
+    const emailCacheKey = `password_reset:email:${context.email}`;
+
+    const emailLocked = await this.cacheManager.get<boolean>(
+      `${emailCacheKey}:locked`,
+    );
+    if (emailLocked) {
+      this.logger.warn(
+        `Email ${context.email} đã bị khóa do quá nhiều yêu cầu`,
+      );
+      throw new InternalServerErrorException(
+        'Quá nhiều yêu cầu đặt lại mật khẩu. Hãy thử lại sau 24h ',
+      );
+    }
+    const emailAttempts =
+      (await this.cacheManager.get<number>(emailCacheKey)) || 0;
+    const newEmailAttempts = emailAttempts + 1;
+
+    await this.cacheManager.set(
+      emailCacheKey,
+      newEmailAttempts,
+      PASSWORD_RESET_WINDOW * 1000,
+    );
+    if (newEmailAttempts > PASSWORD_RESET_MAX_ATTEMPTS) {
+      this.logger.warn(
+        `Email ${context.email} đã vượt quá số lần yêu cầu đặt lại mật khẩu`,
+      );
+      await this.cacheManager.set(
+        `${emailCacheKey}:locked`,
+        true,
+        PASSWORD_RESET_LOCKOUT * 1000,
+      );
+      throw new InternalServerErrorException(
+        'Quá nhiều yêu cầu đặt lại mật khẩu. Hãy thử lại sau 24h ',
+      );
+    }
+    return context;
+  }
+
   private async checkEmailExists(
     context: IForgotPasswordRequest,
   ): Promise<IForgotPasswordRequest> {
@@ -677,11 +721,23 @@ export class AuthService {
       if (!context.resetToken) {
         throw new BadRequestException('Tọa mã rết mật khẩu không thành coong');
       }
-      await this.mailService.sendForgotResetEmail(
-        context.email,
-        context.resetToken,
+
+      await this.queueService.addJob<{ email: string; token: string }>(
+        'send-reset-email',
+        {
+          email: context.email,
+          token: context.resetToken,
+        },
+        undefined,
       );
-      this.logger.log(`Đã gửi email đặt lại mật khẩu đến ${context.email}`);
+
+      // await this.mailService.sendForgotResetEmail(
+      //   context.email,
+      //   context.resetToken,
+      // );
+      this.logger.log(
+        `ĐÃ THÊM EMAIL VÀO HÀNG ĐỢI AUTH SERVICE  ${context.email}`,
+      );
       return context;
     } catch (error) {
       this.logger.error(

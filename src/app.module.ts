@@ -8,7 +8,8 @@ import { CacheableMemory, Keyv } from 'cacheable';
 import { createKeyv } from '@keyv/redis';
 import { UserModule } from './modules/user/user.module';
 import { MailModule } from './modules/mail/mail.module';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { BullModule } from '@nestjs/bull';
 
 @Module({
   imports: [
@@ -34,6 +35,21 @@ import { ConfigModule } from '@nestjs/config';
           ],
         };
       },
+    }),
+    BullModule.forRootAsync({
+      imports: [ConfigModule],
+      useFactory: (configService: ConfigService) => ({
+        redis: {
+          host: configService.get<string>('REDIS_HOST', 'localhost'),
+          port: configService.get<number>('REDIS_PORT', 6379),
+          password: configService.get<string>('REDIS_PASSWORD', ''),
+        },
+        defaultJobOptions: {
+          attempts: 3,
+          removeOnComplete: true,
+        },
+      }),
+      inject: [ConfigService],
     }),
   ],
   controllers: [AppController],
