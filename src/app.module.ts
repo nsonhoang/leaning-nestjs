@@ -6,10 +6,11 @@ import { CacheModule } from '@nestjs/cache-manager';
 import { PrismaModule } from './modules/prisma/prisma.module';
 import { CacheableMemory, Keyv } from 'cacheable';
 import { createKeyv } from '@keyv/redis';
-import { UserModule } from './modules/user/user.module';
+import { UserModule } from './modules/user/user/user.module';
 import { MailModule } from './modules/mail/mail.module';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { BullModule } from '@nestjs/bull';
+import { UserCatalogueModule } from './modules/user/user_catalogue/user.catalogue.module';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { BullModule } from '@nestjs/bull';
     UserModule,
     AuthModule,
     PrismaModule,
+    UserCatalogueModule,
     ConfigModule.forRoot({ isGlobal: true }),
     CacheModule.registerAsync({
       isGlobal: true,

@@ -12,7 +12,7 @@ import {
 import { AuthRequest } from './dto/auth.request.dto';
 import { PrismaService } from '../prisma/prisma.service';
 import * as bcrypt from 'bcrypt';
-import { UserWithoutPassword } from '../user/user.interface';
+import { UserWithoutPassword } from '../user/user/user.interface';
 import {
   IForgotPasswordRequest,
   IJwtPayload,
@@ -27,7 +27,7 @@ import { randomBytes } from 'crypto';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { type Cache } from 'cache-manager';
 import { ExceptionHandler } from 'src/utils/exception-handler.ultils';
-import { UserService } from '../user/user.service';
+import { UserService } from '../user/user/user.service';
 import { User } from 'generated/prisma/client';
 import { ForgotPasswordRequest } from './dto/forgot-password.request.dto';
 import { MailService } from '../mail/mail.service';
@@ -384,7 +384,10 @@ export class AuthService {
     if (!context.session) {
       throw new UnauthorizedException('Không tìm thấy session trong context');
     }
-    const user: User = (await this.userService.show(context.session.userId))!;
+    const user: User = (await this.userService.findById(
+      context.session.userId,
+    ))!;
+    console.log('context.user', context.user);
     context.user = user;
     return context;
   }
@@ -422,9 +425,8 @@ export class AuthService {
       if (!auth.userId) {
         throw new UnauthorizedException('Không xác định được người dùng');
       }
-      context.user = await this.userService.show(auth.userId);
+      context.user = await this.userService.findById(auth.userId);
 
-      console.log('context.user', context.user);
       await Promise.resolve(context)
         .then((context) => this.findUserSessions(context))
         .then((context) => this.findDeviceToken(context))

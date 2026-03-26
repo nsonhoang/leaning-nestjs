@@ -31,6 +31,7 @@ export default tseslint.config(
       '@typescript-eslint/no-unsafe-argument': 'warn',
       // "prettier/prettier": ["error", { endOfLine: "auto" }],
       'prettier/prettier': 0,
+      '@typescript-eslint/no-unused-vars': 'warn',
     },
   },
 );

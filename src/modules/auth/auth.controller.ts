@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  NotFoundException,
   Param,
   Post,
   Req,
@@ -17,12 +18,14 @@ import * as apiResponse from 'src/common/bases/api-response';
 import { ILoginResponse } from './auth.interface';
 import type { Request, Response } from 'express';
 
-import { UserWithoutPassword } from '../user/user.interface';
-import { UserService } from '../user/user.service';
+import { UserWithoutPassword } from '../user/user/user.interface';
+import { UserService } from '../user/user/user.service';
 import { common } from 'src/config/constant';
 import { GuardType, JwtAuthGuard } from 'src/common/guards/jwt-auth.guard';
 import { ForgotPasswordRequest } from './dto/forgot-password.request.dto';
 import { ResetPasswordRequest } from './dto/reset-password.request.dto';
+import { User } from 'generated/prisma/browser';
+import { UserResponseDto } from '../user/user/dto/user.response.dto';
 
 const GUARD = common.admin;
 
@@ -57,20 +60,24 @@ export class AuthController {
     );
   }
 
+  @Get('/me')
   @UseGuards(JwtAuthGuard)
   @GuardType(GUARD)
-  @Get(`/me`)
   async me(
     @Req() request: Request,
-  ): Promise<apiResponse.TApiResponse<UserWithoutPassword>> {
+  ): Promise<apiResponse.TApiResponse<UserResponseDto>> {
+    // JwtStrategy.validate phải return { userId: payload.sub }
     const auth = request.user as { userId: number | string };
+
+    // lấy thông tin user theo id
     const user = await this.userService.show(auth.userId);
-    // const { password, ...result } = user;
-    const userWithoutPassword = { ...user };
-    delete userWithoutPassword.password;
+
+    if (!user) {
+      throw new NotFoundException('Không tìm thấy người dùng');
+    }
 
     return apiResponse.ApiResponse.ok(
-      userWithoutPassword as UserWithoutPassword,
+      user as UserResponseDto,
       'Lấy thông tin người dùng thành công',
       HttpStatus.OK,
     );
