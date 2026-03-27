@@ -55,7 +55,7 @@ export class BaseService<
 
     return await this.prismaService.$transaction(async () => {
       return await this.prepareModelData(payload)
-        .then(() => this.beforeSave())
+        .then(() => this.beforeSave(id, payload))
         .then(() => this.saveModel(id))
         .then(() => this.afterSave())
         .then(() => this.handleRelation())
@@ -65,10 +65,12 @@ export class BaseService<
 
   protected async prepareModelData<P>(payload: P): Promise<this> {
     this.modelData = { ...payload } as Partial<TModel>;
+    console.log('Prepare model data:', payload);
     return Promise.resolve(this);
   }
 
-  protected async beforeSave(): Promise<this> {
+  protected async beforeSave(id?: ID, payload?: unknown): Promise<this> {
+    console.log('Before save:', { id, payload });
     // Perform any necessary operations before saving the model
     return Promise.resolve(this);
   }

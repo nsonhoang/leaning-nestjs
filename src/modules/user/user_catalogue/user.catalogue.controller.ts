@@ -4,9 +4,12 @@ import {
   HttpCode,
   HttpStatus,
   Logger,
+  Param,
   Post,
+  Put,
   Req,
   UseGuards,
+  BadRequestException,
 } from '@nestjs/common';
 
 import { StoreRequest } from './dto/store.request';
@@ -51,24 +54,26 @@ export class UserCatalogueController extends BaseController<
 
     return ApiResponse.ok(response, 'Success', HttpStatus.CREATED);
   }
-  // @UseGuards(AuthGuard('local')) khong can nua
 
-  // @UseGuards(JwtAuthGuard)
-  // @GuardType(GUARD)
-  // @Post()
-  // store(
-  //   @Body(new ValidationPipe()) storeRequest: StoreRequest,
-  //   @Req() request: Request,
-  // ): Promise<TApiResponse<string>> {
+  @UseGuards(JwtAuthGuard)
+  @GuardType(GUARD)
+  @Put(':id')
+  @HttpCode(HttpStatus.OK)
+  async update(
+    @Body(new ValidationPipe()) updateRequest: UpdateRequest,
+    @Param('id') id: string, // ⬅ nhận string
+  ): Promise<TApiResponse<TResult<UserCatalogue, UserCatalogueResponseDto>>> {
+    const numericId = Number(id);
+    if (Number.isNaN(numericId)) {
+      throw new BadRequestException('ID không hợp lệ');
+    }
 
-  //   const  response=this.userCatalogueService.save<C>(storeRequest)
+    const data: TResult<UserCatalogue, UserCatalogueResponseDto> =
+      await this.userCatalogueService.save<UpdateRequest>(
+        updateRequest,
+        numericId,
+      );
 
-  //   return Promise.resolve(
-  //     ApiResponse.ok(
-  //       'Test....',
-  //       'Lấy thông tin người dùng thành công',
-  //       HttpStatus.OK,
-  //     ),
-  //   );
-  // }
+    return ApiResponse.ok(data, 'Success', HttpStatus.OK);
+  }
 }

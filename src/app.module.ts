@@ -12,9 +12,11 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { BullModule } from '@nestjs/bull';
 import { UserCatalogueModule } from './modules/user/user_catalogue/user.catalogue.module';
 import { ValidatorModule } from 'validator/validator.module';
+import { ValidateModule } from './modules/validate/validate.module';
 
 @Module({
   imports: [
+    ValidateModule,
     MailModule,
     UserModule,
     AuthModule,
