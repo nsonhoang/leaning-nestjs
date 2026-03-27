@@ -11,6 +11,7 @@ import { MailModule } from './modules/mail/mail.module';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { BullModule } from '@nestjs/bull';
 import { UserCatalogueModule } from './modules/user/user_catalogue/user.catalogue.module';
+import { ValidatorModule } from 'validator/validator.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { UserCatalogueModule } from './modules/user/user_catalogue/user.catalogu
     UserModule,
     AuthModule,
     PrismaModule,
+    ValidatorModule,
     UserCatalogueModule,
     ConfigModule.forRoot({ isGlobal: true }),
     CacheModule.registerAsync({

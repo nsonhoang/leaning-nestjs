@@ -34,17 +34,4 @@ export class BaseController<
   constructor(private readonly service: S) {}
 
   // @UseGuards(AuthGuard('local')) khong can nua
-
-  @UseGuards(JwtAuthGuard)
-  @GuardType(GUARD)
-  @Post()
-  @HttpCode(HttpStatus.CREATED)
-  async store(
-    @Body(new ValidationPipe()) storeRequest: C,
-    @Req() request: Request,
-  ): Promise<TApiResponse<TResult<T, R>>> {
-    const response = await this.service.save<C>(storeRequest);
-
-    return ApiResponse.ok(response, 'Success', HttpStatus.CREATED);
-  }
 }

@@ -1,4 +1,13 @@
-import { Controller, Logger } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  HttpCode,
+  HttpStatus,
+  Logger,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 
 import { StoreRequest } from './dto/store.request';
 import { response } from 'express';
@@ -8,6 +17,11 @@ import { UpdateRequest } from './dto/update.request';
 import { UserCatalogue } from 'generated/prisma/client';
 import { UserCatalogueResponseDto } from './dto/user.catologue.response.dto';
 import { common } from 'src/config/constant';
+import { GuardType, JwtAuthGuard } from 'src/common/guards/jwt-auth.guard';
+import { ValidationPipe } from 'src/pipes/validation.pipe';
+import { ApiResponse, TApiResponse } from 'src/common/bases/api-response';
+import { User } from 'generated/prisma/browser';
+import { TResult } from 'src/common/bases/base.service';
 
 const GUARD = common.admin;
 
@@ -25,6 +39,18 @@ export class UserCatalogueController extends BaseController<
     super(userCatalogueService);
   }
 
+  @UseGuards(JwtAuthGuard)
+  @GuardType(GUARD)
+  @Post()
+  @HttpCode(HttpStatus.CREATED)
+  async store(
+    @Body(new ValidationPipe()) storeRequest: StoreRequest,
+  ): Promise<TApiResponse<TResult<UserCatalogue, UserCatalogueResponseDto>>> {
+    const response =
+      await this.userCatalogueService.save<StoreRequest>(storeRequest);
+
+    return ApiResponse.ok(response, 'Success', HttpStatus.CREATED);
+  }
   // @UseGuards(AuthGuard('local')) khong can nua
 
   // @UseGuards(JwtAuthGuard)
