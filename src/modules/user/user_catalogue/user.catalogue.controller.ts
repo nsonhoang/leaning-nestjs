@@ -10,6 +10,9 @@ import {
   Req,
   UseGuards,
   BadRequestException,
+  Delete,
+  Get,
+  Patch,
 } from '@nestjs/common';
 
 import { StoreRequest } from './dto/store.request';
@@ -25,6 +28,7 @@ import { ValidationPipe } from 'src/pipes/validation.pipe';
 import { ApiResponse, TApiResponse } from 'src/common/bases/api-response';
 import { User } from 'generated/prisma/browser';
 import { TResult } from 'src/common/bases/base.service';
+import { UpdatePatchRequest } from './dto/update-patch.request.dto';
 
 const GUARD = common.admin;
 
@@ -75,5 +79,65 @@ export class UserCatalogueController extends BaseController<
       );
 
     return ApiResponse.ok(data, 'Success', HttpStatus.OK);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @GuardType(GUARD)
+  @Patch(':id')
+  @HttpCode(HttpStatus.OK)
+  async updatePatch(
+    @Body(new ValidationPipe()) updatePatchRequest: UpdatePatchRequest,
+    @Param('id') id: string,
+  ): Promise<TApiResponse<UserCatalogueResponseDto>> {
+    const numericId = Number(id);
+    if (Number.isNaN(numericId)) {
+      throw new BadRequestException('ID không hợp lệ');
+    }
+
+    const data: TResult<UserCatalogue, UserCatalogueResponseDto> =
+      await this.userCatalogueService.save(updatePatchRequest, numericId);
+
+    return ApiResponse.ok(
+      data as UserCatalogueResponseDto,
+      'Success',
+      HttpStatus.OK,
+    );
+  }
+  @UseGuards(JwtAuthGuard)
+  @GuardType(GUARD)
+  @Delete(':id')
+  @HttpCode(HttpStatus.OK)
+  async destroy(
+    @Param('id') id: string, // ⬅ nhận string
+  ): Promise<ApiResponse> {
+    const numericId = Number(id);
+    if (Number.isNaN(numericId)) {
+      throw new BadRequestException('ID không hợp lệ');
+    }
+
+    await this.userCatalogueService.destroy(numericId);
+
+    return ApiResponse.message('Xóa thành công', HttpStatus.OK);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @GuardType(GUARD)
+  @Get(':id')
+  @HttpCode(HttpStatus.OK)
+  async show(
+    @Param('id') id: string, // ⬅ nhận string
+  ): Promise<TApiResponse<UserCatalogueResponseDto>> {
+    const numericId = Number(id);
+    if (Number.isNaN(numericId)) {
+      throw new BadRequestException('ID không hợp lệ');
+    }
+
+    const userCatalogue: TResult<UserCatalogue, UserCatalogueResponseDto> =
+      await this.userCatalogueService.show(numericId);
+    return ApiResponse.ok(
+      userCatalogue as UserCatalogueResponseDto,
+      'Success',
+      HttpStatus.OK,
+    );
   }
 }

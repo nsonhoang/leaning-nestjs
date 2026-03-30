@@ -14,6 +14,7 @@ export interface IBaseRepository<TModel, ID = number> {
   findByField(field: string, value: string | number): Promise<TModel | null>;
   update<P extends Partial<TModel>>(id: ID, payload: P): Promise<TModel>;
   create<P extends Partial<TModel>>(payload: P): Promise<TModel>;
+  delete(id: ID): Promise<TModel>;
 }
 
 @Injectable()
@@ -48,5 +49,9 @@ export class BaseRepository<
 
   async create<P extends Partial<TModel>>(payload: P): Promise<TModel> {
     return await this.model.create({ data: payload });
+  }
+  async delete(id: ID): Promise<TModel> {
+    const result = await this.model.delete({ where: { id } });
+    return result;
   }
 }

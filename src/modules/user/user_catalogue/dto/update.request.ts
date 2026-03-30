@@ -6,6 +6,7 @@ import {
   IsNumber,
   IsString,
   MinLength,
+  ValidateIf,
 } from 'class-validator';
 
 export class UpdateRequest {

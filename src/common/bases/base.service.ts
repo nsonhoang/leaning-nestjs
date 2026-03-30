@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { ClassConstructor, plainToClass } from 'class-transformer';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { IBaseRepository } from 'src/repositories/base.repository';
@@ -22,7 +27,7 @@ export class BaseService<
   R extends IBaseRepository<TModel, ID>,
   TModel,
   ResponseDto,
-  ID = number,
+  ID = number | string,
 > {
   private readonly logger = new Logger(BaseService.name);
   protected modelData: Partial<TModel> | undefined;
@@ -35,13 +40,24 @@ export class BaseService<
     protected readonly dtoClass: ClassConstructor<ResponseDto> | null = null,
   ) {}
 
-  async findById(id: string | number): Promise<TModel | null> {
-    const model = await this.repository.findById(id as ID);
+  private checkPrismaService(): void {
+    if (!this.prismaService) {
+      throw new BadRequestException(
+        'Không thể mở transactions cho tiến trình này',
+      );
+    }
+  }
+
+  async findById(id: ID): Promise<TModel | null> {
+    const model = await this.repository.findById(id);
+    if (!model) {
+      throw new NotFoundException('Model not found');
+    }
     return model;
   }
 
-  async show(id: number | string): Promise<TResult<TModel, ResponseDto>> {
-    this.result = await this.repository.findById(id as ID);
+  async show(id: ID): Promise<TResult<TModel, ResponseDto>> {
+    this.result = await this.findById(id);
 
     return this.getResult();
   }
@@ -54,6 +70,7 @@ export class BaseService<
     }
 
     return await this.prismaService.$transaction(async () => {
+      this.checkPrismaService();
       return await this.prepareModelData(payload)
         .then(() => this.beforeSave(id, payload))
         .then(() => this.saveModel(id))
@@ -98,6 +115,35 @@ export class BaseService<
     }
     this.result = this.model;
     return this;
+  }
+
+  public async destroy(id: ID): Promise<void> {
+    this.checkPrismaService();
+    await this.prismaService.$transaction(async () => {
+      return await this.beforeDelete(id)
+        .then(() => this.deleteModel(id))
+        .then(() => this.afterDelete())
+        .then(() => this.getResult());
+    });
+  }
+
+  protected async beforeDelete(id: ID): Promise<this> {
+    await this.checkModelExists(id);
+    return this;
+  }
+  private async checkModelExists(id: ID): Promise<this> {
+    this.model = (await this.findById(id)) as TModel;
+
+    return this;
+  }
+
+  private async deleteModel(id: ID): Promise<this> {
+    this.result = await this.repository.delete(id);
+    return this;
+  }
+
+  private async afterDelete(): Promise<this> {
+    return Promise.resolve(this);
   }
 
   protected async getResult(): Promise<TResult<TModel, ResponseDto>> {

@@ -1,12 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 /* eslint-disable @typescript-eslint/no-unsafe-call */
-import { CACHE_MANAGER } from '@nestjs/cache-manager';
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  Logger,
-} from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { UserCatalogue } from 'generated/prisma/client';
 import { BaseService } from 'src/common/bases/base.service';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
@@ -15,6 +9,7 @@ import { UserCatalogueResponseDto } from './dto/user.catologue.response.dto';
 import { ValidateService } from 'src/modules/validate/validate.service';
 import { StoreRequest } from './dto/store.request';
 import { UpdateRequest } from './dto/update.request';
+import { UpdatePatchRequest } from './dto/update-patch.request.dto';
 
 @Injectable()
 export class UserCatalogueService extends BaseService<
@@ -26,32 +21,41 @@ export class UserCatalogueService extends BaseService<
 
   constructor(
     private readonly userCatalogueRepository: UserCatalogueRepository,
-
-    prismaService: PrismaService, // Inject PrismaService
+    prismaService: PrismaService,
     private readonly validateService: ValidateService,
   ) {
-    super(userCatalogueRepository, prismaService, UserCatalogueResponseDto); // Truyền cả 2 tham số cho super()
+    super(userCatalogueRepository, prismaService, UserCatalogueResponseDto);
   }
 
+  // BaseService.save(id?, payload?) sẽ truyền id + payload vào đây
   protected async beforeSave(
     id?: number,
-    payload?: StoreRequest | UpdateRequest,
+    payload?: StoreRequest | UpdateRequest | UpdatePatchRequest,
   ): Promise<this> {
-    console.log('Before save:', { id, payload });
+    this.serviceLogger.debug('Before save:', { id, payload });
+
     if (!payload) {
       throw new BadRequestException('Dữ liệu không hợp lệ');
     }
 
-    try {
-      await this.validateService
-        .model('userCatalogue')
-        .context({ id })
-        .unique('canonical', payload.canonical, 'Canonical đã tồn tại')
-        .validate();
-    } catch (error) {
-      this.serviceLogger.error('Validation failed', error);
-      throw new BadRequestException('Dữ liệu không hợp lệ');
+    // chỉ check unique khi canonical được gửi (create, put, hoặc patch có canonical)
+    if (payload.canonical !== undefined) {
+      const numericId = typeof id === 'string' ? Number(id) : id;
+
+      try {
+        await this.validateService
+          .model('userCatalogue')
+          .context({ id: numericId })
+          .unique('canonical', payload.canonical, 'Canonical đã tồn tại')
+          .validate();
+      } catch (error) {
+        this.serviceLogger.error('Validation failed', error as Error);
+        throw new BadRequestException(
+          error instanceof Error ? error.message : 'Dữ liệu không hợp lệ',
+        );
+      }
     }
+
     return this;
   }
 }
