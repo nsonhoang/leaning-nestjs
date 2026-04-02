@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-call */
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { UserCatalogue } from 'generated/prisma/client';
-import { BaseService } from 'src/common/bases/base.service';
+import { BaseService, TCastField } from 'src/common/bases/base.service';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { UserCatalogueRepository } from './user.catalogue.repository';
 import { UserCatalogueResponseDto } from './dto/user.catologue.response.dto';
@@ -18,6 +18,15 @@ export class UserCatalogueService extends BaseService<
   UserCatalogueResponseDto
 > {
   private readonly serviceLogger = new Logger(UserCatalogueService.name);
+
+  protected fieldTypes: Record<string, TCastField> = {
+    publish: 'number',
+    id: 'number', // 👈 nếu id trong Prisma là Int
+    // id: 'bigint',  // 👈 nếu id là BigInt
+  };
+
+  protected simpleFilter: string[] = ['publish'];
+  protected dateFilter: string[] = ['createdAt', 'updatedAt'];
 
   constructor(
     private readonly userCatalogueRepository: UserCatalogueRepository,

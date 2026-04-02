@@ -16,7 +16,7 @@ import {
 } from '@nestjs/common';
 
 import { StoreRequest } from './dto/store.request';
-import { response } from 'express';
+import { type Request } from 'express';
 import { UserCatalogueService } from './user.catalogue.service';
 import { BaseController } from 'src/common/bases/base.controller';
 import { UpdateRequest } from './dto/update.request';
@@ -26,7 +26,7 @@ import { common } from 'src/config/constant';
 import { GuardType, JwtAuthGuard } from 'src/common/guards/jwt-auth.guard';
 import { ValidationPipe } from 'src/pipes/validation.pipe';
 import { ApiResponse, TApiResponse } from 'src/common/bases/api-response';
-import { User } from 'generated/prisma/browser';
+
 import { TResult } from 'src/common/bases/base.service';
 import { UpdatePatchRequest } from './dto/update-patch.request.dto';
 
@@ -139,5 +139,19 @@ export class UserCatalogueController extends BaseController<
       'Success',
       HttpStatus.OK,
     );
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @GuardType(GUARD)
+  @Get()
+  @HttpCode(HttpStatus.OK)
+  async paginate(@Req() request: Request): Promise<TApiResponse<string>> {
+    const userCatalogue: TResult<UserCatalogue, UserCatalogueResponseDto> =
+      await this.userCatalogueService.paginate(request);
+    console.log(
+      'UserCatalogueController.paginate - userCatalogue:',
+      userCatalogue,
+    );
+    return ApiResponse.ok(userCatalogue as string, 'Success', HttpStatus.OK);
   }
 }
